@@ -1,4 +1,4 @@
-# Sneakernet 0.1
+# Sneakernet 0.2
 
 A draft. [README.md](README.md) says what is settled and what isn't. This text holds only what a program needs beyond the originals: read it
 beside RFC 9171 (Bundle Protocol 7) and RFC 9580 (OpenPGP). [check.py](check.py) judges a file by these rules, and
@@ -18,14 +18,15 @@ One RFC 9171 bundle, in an indefinite-length CBOR array, with these blocks in th
 | Primary | | See 1.2 |
 | Bundle Age | 7, 3 | Only when the creation time is 0. The CBOR integer 0 |
 | Hop Count | 10, 2 | The CBOR array `[16, 0]` |
-| Postage | 192, 4 | Optional. 8 raw bytes (1.5) |
-| Delivery tag | 193, 5 | Optional. 16 raw bytes (1.6) |
+| Postage | 231, 4 | Optional. 8 raw bytes (1.5) |
+| Delivery tag | 232, 5 | Optional. 16 raw bytes (1.6) |
 | Payload | 1, 1 | Last. An envelope (section 3) |
 
-Every block after the primary has flags 0 and no CRC.
+Every block after the primary has flags 0 and no CRC. Types 231 and 232 are from the range RFC 9171 leaves for private use, where nothing stops another program from picking the same. Those two are clear of the ones
+we know of: dtn7-go uses 192 to 195, and ION 192 to 197. A block of any other type in that range is somebody else's.
 
-**An age or a hop count above 0 is refused** (`NotCanonical`; `HopsExceeded` over 16). So version 0.1 can't cross a Bundle Protocol node that counts hops or ages, as RFC 9171 tells
-nodes to. Sticks, folders and paper don't touch a bundle, so they are unaffected. Expect this to change.
+**An age or a hop count above 0 is refused** (`NotCanonical`; `HopsExceeded` over 16), because sticks, folders and paper don't touch a bundle. A Bundle Protocol network does, and
+section 1.8 is how to read what comes out of one.
 
 ### 1.2 The primary block
 
@@ -37,7 +38,7 @@ nodes to. Sticks, folders and paper don't touch a bundle, so they are unaffected
 | Destination | `dtn://sn/` and a mailbox, or `dtn://sn/~drop` | `BadDestination` |
 | Source, report-to | `dtn:none` | `HasSource`, `HasReportTo` |
 | Creation time | Midnight UTC in milliseconds since 2000-01-01, or 0 | `CreatedNotOnDay`; `NoAge` or `AgeWithDate` if the age block doesn't match |
-| Sequence number | 64 random bits | |
+| Sequence number | 32 random bits. A reader takes any number of up to 64 bits, which is what writers made until 0.2 | |
 | Lifetime | Milliseconds, at most 31,536,000,000 (365 days). 30 days unless someone chooses | `LifetimeTooLong` |
 
 A **mailbox** is 16 bytes in lowercase Base32 (RFC 4648) with no padding: 26 letters, the last one's two spare bits zero. `~drop` is for bundles that name no mailbox:
@@ -80,6 +81,35 @@ each time, and only in a private envelope to one other person. Someone who watch
 ### 1.7 What a carrier sees
 
 The size, the day or nothing, the lifetime, the mailbox or `~drop`, and the two optional blocks.
+
+### 1.8 Across a Bundle Protocol network
+
+Any node may be handed a bundle as it is, and pass it on as RFC 9171 says. The nodes then count hops, raise the age and add blocks of their own (§4.4, §5.4). A program that takes a whole bundle from a node must
+undo that before anything else sees it:
+
+1. Compare the size with the limit (`TooBig`).
+2. Check that the array and the primary block are byte for byte as 1.2 and 1.4 have them, since no node may change them (RFC 9171 §4.3.1): `NotCanonical`, `PrimaryCrcWrong`, or a reason from 1.2.
+3. Check the checksum of every other block that has one, CRC-16 or CRC-32C (`Malformed`).
+4. Drop, without reading it, every block that isn't in 1.1, and an age block if the bundle has a date. But refuse the bundle (`OtherBlock`) if a block to be dropped, other than a Previous Node or an
+   age, says to delete the bundle when the block can't be processed (flag `0x04`), or is a Block Confidentiality Block (type 12, RFC 9172), which means that something is still encrypted for the network.
+5. If the bundle has no date and its age is over its lifetime, refuse it (`Expired`).
+6. Set the age to 0, and the hop count too if it is at most the limit. Give the blocks that are left the numbers, flags and order of 1.1, and no checksums.
+7. The result must be a bundle by sections 1.1 to 1.6.
+
+What comes out is what the sender wrote, to the byte, so it has the same name in a folder. A folder, a stick, paper or a QR code must hold only that, and a program must refuse a bundle with a network's
+marks on it anywhere but from a node. Otherwise whoever finds the stick could see which node had the bundle last, how many had it before and how long it took, and a stranger could mark a bundle to follow it.
+
+**The hop count and the age start over** on each network. So they can't stop a bundle that goes round between networks and sticks. Its name can: a program that puts bundles from a folder on a network
+must remember the names it has put there, and never put one there twice.
+
+**A node sees more than a carrier:** who handed it the bundle, when, and how far it had come. The first one learns where it entered the network. Someone who mustn't be tied to a bundle should
+hand it over on a stick, or reach that node through Tor or the like. A program that puts bundles on a network should add no Previous Node block, which RFC 9171 leaves to choice.
+
+**Why 32 bits of sequence number.** RFC 9171 sets no limit, but NASA's ION keeps 32 and cuts a longer number short. What it passes on is then another bundle: it opens the same, but its file has another name
+and its postage is worth nothing. So a writer must not use more than 32 bits. The cost is that two bundles with the same date have the same number once in 4.3 billion pairs, and a node may then
+drop one as a copy. For one bundle among 100,000 with its date on one network, the chance is about 1 in 43,000.
+
+A checksum catches damage, not a forger. A hostile node can rewrite the mailbox or the day, as anyone holding a stick can. It can't change the message, which is signed (section 3).
 
 ## 2. The folder
 
