@@ -18,11 +18,12 @@ One RFC 9171 bundle, in an indefinite-length CBOR array, with these blocks in th
 | Primary | | See 1.2 |
 | Bundle Age | 7, 3 | Only when the creation time is 0. The CBOR integer 0 |
 | Hop Count | 10, 2 | The CBOR array `[16, 0]` |
-| Postage | 192, 4 | Optional. 8 raw bytes (1.5) |
-| Delivery tag | 193, 5 | Optional. 16 raw bytes (1.6) |
+| Postage | 231, 4 | Optional. 8 raw bytes (1.5) |
+| Delivery tag | 232, 5 | Optional. 16 raw bytes (1.6) |
 | Payload | 1, 1 | Last. An envelope (section 3) |
 
-Every block after the primary has flags 0 and no CRC.
+Every block after the primary has flags 0 and no CRC. Types 231 and 232 are from the range RFC 9171 leaves for private use, where nothing stops another program from picking the same. Those two are clear of the ones
+we know of: dtn7-go uses 192 to 195, and ION 192 to 197. A block of any other type in that range is somebody else's.
 
 **An age or a hop count above 0 is refused** (`NotCanonical`; `HopsExceeded` over 16), because sticks, folders and paper don't touch a bundle. A Bundle Protocol network does, and
 section 1.8 is how to read what comes out of one.

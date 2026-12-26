@@ -11,6 +11,7 @@ It was written from SPEC.md, apart from n3xu5's code. MIT OR Apache-2.0.
 import base64, hashlib, json, os, pathlib, re, shutil, stat, subprocess, sys, tempfile
 
 DAY, YEAR, FOLDER_CAP, SMALL_CAP = 86_400_000, 31_536_000_000, 16 << 20, 64 << 10
+POSTAGE, TAG = 231, 232
 HIDDEN = re.compile("[\0-\x1f\x7f-\x9f\xad\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]")
 STEPS = [1 << n for n in range(10, 21)] + [n << 20 for n in range(2, 16)]
 
@@ -192,7 +193,7 @@ def bundle(data, cap=FOLDER_CAP):
     need(created % DAY == 0, "CreatedNotOnDay")
     need(lifetime <= YEAR, "LifetimeTooLong")
 
-    found = {kind: [b[4] for b in rest if b[0] == kind] for kind in (1, 7, 10, 192, 193)}
+    found = {kind: [b[4] for b in rest if b[0] == kind] for kind in (1, 7, 10, POSTAGE, TAG)}
     need(all(b[0] in found for b in rest), "OtherBlock")
     need(len(found[7]) <= 1, "ManyAges")
     need(found[7] or created, "NoAge")
@@ -204,9 +205,9 @@ def bundle(data, cap=FOLDER_CAP):
     hops = whole(found[10][0], "HopLimit")
     need(isinstance(hops, list) and len(hops) == 2 and is_int(*hops) and hops[0] == 16, "HopLimit")
     need(hops[1] <= 16, "HopsExceeded")
-    need(len(found[193]) <= 1, "ManyTags")
-    need(len(found[192]) <= 1, "ManyPostages")
-    tag, nonce, payload = (found[k][0] if found[k] else None for k in (193, 192, 1))
+    need(len(found[TAG]) <= 1, "ManyTags")
+    need(len(found[POSTAGE]) <= 1, "ManyPostages")
+    tag, nonce, payload = (found[k][0] if found[k] else None for k in (TAG, POSTAGE, 1))
     need(tag is None or len(tag) == 16, "BadTag")
     need(nonce is None or len(nonce) == 8, "BadPostage")
     need(rest[-1][0] == 1, "PayloadNotLast")
@@ -216,7 +217,7 @@ def bundle(data, cap=FOLDER_CAP):
     need(nonce is None or postage, "BadPostage")
 
     again = [[k, n, 0, 0, d] for k, n, d in
-             ((7, 3, b"\0" if not created else None), (10, 2, b"\x82\x10\0"), (192, 4, nonce), (193, 5, tag), (1, 1, payload))
+             ((7, 3, b"\0" if not created else None), (10, 2, b"\x82\x10\0"), (POSTAGE, 4, nonce), (TAG, 5, tag), (1, 1, payload))
              if d is not None]
     need(written(primary, again) == data, "NotCanonical")
     return {"to": "dtn://sn/" + service, "day": created // DAY or None, "lifetime": lifetime, "postage": postage,
@@ -230,7 +231,7 @@ def restore(data, cap=FOLDER_CAP):
     need(all(map(sums_right, rest)), "Malformed")
     need(len(primary) >= 8 and isinstance(primary[6], list) and primary[6] and is_int(primary[6][0], primary[7]), "NotABundle")
     dated, lifetime = primary[6][0] != 0, primary[7]
-    ours = {10: 2, 192: 4, 193: 5, 1: None} if dated else {7: 3, 10: 2, 192: 4, 193: 5, 1: None}
+    ours = {10: 2, POSTAGE: 4, TAG: 5, 1: None} if dated else {7: 3, 10: 2, POSTAGE: 4, TAG: 5, 1: None}
     kept = []
     for kind, number, flags, _, content, *_ in rest:
         if kind not in ours:
