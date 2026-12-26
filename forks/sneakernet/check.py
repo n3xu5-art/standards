@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Checks Sneakernet 0.1 (SPEC.md). Python 3.9 or newer, nothing to install.
+"""Checks Sneakernet 0.2 (SPEC.md). Python 3.9 or newer, nothing to install.
 
     python3 check.py              run every test in tests/
     python3 check.py FILE ...     judge a .bundle, a .sncard or a Sneakernet folder
+    python3 check.py --restore FILE OUT     undo what a network did to a bundle (section 1.8) and write it to OUT, a new file
 
 It looks at the shape of a card's key and not at the signatures on it, which a real program must check too.
 It was written from SPEC.md, apart from n3xu5's code. MIT OR Apache-2.0.
@@ -104,6 +105,24 @@ def crc32c(data):
     return crc ^ 0xFFFFFFFF
 
 
+def crc16(data):
+    """X.25, the other checksum RFC 9171 allows on a block."""
+    crc = 0xFFFF
+    for byte in data:
+        crc ^= byte
+        for _ in range(8):
+            crc = crc >> 1 ^ (0x8408 if crc & 1 else 0)
+    return crc ^ 0xFFFF
+
+
+def sums_right(block):
+    """Whether a block other than the primary has no checksum, or a right one."""
+    if block[3] == 0:
+        return len(block) == 5
+    size, crc = {1: (2, crc16), 2: (4, crc32c)}.get(block[3], (0, None))
+    return bool(size) and len(block) == 6 and block[5] == crc(cbor(block[:5] + [bytes(size)])).to_bytes(size, "big")
+
+
 def base32(raw):
     return base64.b32encode(raw).decode().rstrip("=").lower()
 
@@ -136,8 +155,8 @@ def is_int(*values):
     return all(isinstance(v, int) for v in values)
 
 
-def bundle(data, cap=FOLDER_CAP):
-    """What a bundle says, or Refused."""
+def blocks_of(data, cap):
+    """The primary block and the others, each a list."""
     need(len(data) <= cap, "TooBig")
     blocks = whole(data, "NotABundle")
     need(isinstance(blocks, list) and len(blocks) >= 1 and all(isinstance(b, list) for b in blocks), "NotABundle")
@@ -145,6 +164,16 @@ def bundle(data, cap=FOLDER_CAP):
     need(len(primary) in (8, 9, 10, 11) and is_int(*primary[:3]), "NotABundle")
     need(primary[0] == 7, "Malformed")
     need(all(len(b) in (5, 6) and is_int(*b[:4]) and isinstance(b[4], bytes) for b in rest), "NotABundle")
+    return primary, rest
+
+
+def written(primary, rest):
+    return b"\x9f" + b"".join(map(cbor, [primary] + rest)) + b"\xff"
+
+
+def bundle(data, cap=FOLDER_CAP):
+    """What a bundle says, or Refused."""
+    primary, rest = blocks_of(data, cap)
     flags, crc_type = primary[1], primary[2]
     need(not flags & 0x01, "IsFragment")
     need(primary[4] == [1, 0], "HasSource")
@@ -186,12 +215,41 @@ def bundle(data, cap=FOLDER_CAP):
     postage = worth(stamp, nonce) if nonce else 0
     need(nonce is None or postage, "BadPostage")
 
-    again = [primary] + [[k, n, 0, 0, d] for k, n, d in
-                         ((7, 3, b"\0" if not created else None), (10, 2, b"\x82\x10\0"), (192, 4, nonce), (193, 5, tag), (1, 1, payload))
-                         if d is not None]
-    need(b"\x9f" + b"".join(map(cbor, again)) + b"\xff" == data, "NotCanonical")
+    again = [[k, n, 0, 0, d] for k, n, d in
+             ((7, 3, b"\0" if not created else None), (10, 2, b"\x82\x10\0"), (192, 4, nonce), (193, 5, tag), (1, 1, payload))
+             if d is not None]
+    need(written(primary, again) == data, "NotCanonical")
     return {"to": "dtn://sn/" + service, "day": created // DAY or None, "lifetime": lifetime, "postage": postage,
             "tag": tag.hex() if tag else None, "payload": payload}
+
+
+def restore(data, cap=FOLDER_CAP):
+    """Section 1.8: the bytes the sender wrote, from a bundle that crossed a Bundle Protocol network, or Refused."""
+    primary, rest = blocks_of(data, cap)
+    need(data.startswith(b"\x9f" + cbor(primary)), "NotCanonical")
+    need(all(map(sums_right, rest)), "Malformed")
+    need(len(primary) >= 8 and isinstance(primary[6], list) and primary[6] and is_int(primary[6][0], primary[7]), "NotABundle")
+    dated, lifetime = primary[6][0] != 0, primary[7]
+    ours = {10: 2, 192: 4, 193: 5, 1: None} if dated else {7: 3, 10: 2, 192: 4, 193: 5, 1: None}
+    kept = []
+    for kind, number, flags, _, content, *_ in rest:
+        if kind not in ours:
+            need(kind != 12 and (kind in (6, 7) or not flags & 0x04), "OtherBlock")
+            continue
+        if kind == 7:
+            age = whole(content, "Malformed")
+            need(is_int(age), "Malformed")
+            need(age <= lifetime, "Expired")
+            content = b"\0"
+        if kind == 10:
+            hops = whole(content, "HopLimit")
+            if isinstance(hops, list) and len(hops) == 2 and is_int(*hops) and hops[1] <= hops[0]:
+                content = cbor([hops[0], 0])
+        kept.append([kind, ours[kind] or number, 0, 0, content])
+    kept.sort(key=lambda b: list(ours).index(b[0]))
+    restored = written(primary, kept)
+    bundle(restored, cap)
+    return restored
 
 
 # Section 2: the folder
@@ -349,6 +407,12 @@ def run(tests):
         for field, want in t.get("says", {}).items():
             got = bundle(bytes.fromhex(t["hex"]))[field]
             expect(f"bundle, {t['name']}, {field}", got.hex() if isinstance(got, bytes) else got, want)
+    for t in json.loads((tests / "crossed.json").read_text()):
+        arrived = bytes.fromhex(t["hex"])
+        expect("crossed, " + t["name"], outcome(restore, arrived), t["expect"])
+        if t["expect"] == "ok":
+            expect(f"crossed, {t['name']}, as sent", restore(arrived).hex(), t["sent"])
+            expect(f"crossed, {t['name']}, whether a stick's reader takes it", outcome(bundle, arrived) == "ok", t["hex"] == t["sent"])
     for t in json.loads((tests / "inner.json").read_text()):
         expect("inner map, " + t["name"], outcome(inner, bytes.fromhex(t["hex"]), t["opened_by"], t["signer"], t["tier"]), t["expect"])
     for t in json.loads((tests / "cards.json").read_text()):
@@ -376,6 +440,16 @@ def run(tests):
 def main(paths):
     if not paths:
         return 1 if run(pathlib.Path(__file__).resolve().parent / "tests") else 0
+    if paths[0] == "--restore" and len(paths) == 3:
+        try:
+            data = restore(pathlib.Path(paths[1]).read_bytes())
+        except Refused as reason:
+            print(f"refused, {reason}")
+            return 1
+        with open(paths[2], "xb") as out:
+            out.write(data)
+        print(f"restored. In a folder it is called {hashlib.sha256(data).hexdigest()}.bundle")
+        return 0
     bad = 0
     for path in map(pathlib.Path, paths):
         if path.is_dir():

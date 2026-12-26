@@ -1,6 +1,6 @@
 # Sneakernet: a fork of Bundle Protocol 7 and OpenPGP
 
-**Stage:** Nigredo. **Version:** 0.1 (2026-12-26). **Specification:** [SPEC.md](SPEC.md).
+**Stage:** Nigredo. **Version:** 0.2 (2026-12-26). **Specification:** [SPEC.md](SPEC.md).
 **Tests:** `python3 check.py` runs them, and `python3 check.py <file>` judges a bundle, a card or a folder of yours. It needs Python 3.9 and nothing else, and GnuPG for one test.
 
 Sneakernet carries sealed messages and files when there is no network, or none you would trust with them: on a stick handed across a
@@ -40,11 +40,12 @@ and no container of our own.
 | 3 | The creation time is exact | Midnight UTC of that day, or no date | The exact time says too much | Narrower |
 | 4 | Bundles may be split up | Never | A part of a message is a second format to attack | Narrower |
 | 5 | Many encodings of the same bundle are valid | Exactly one is | Nothing can hide in the choices, and a file can be named by its hash | Narrower |
-| 6 | Readers handle blocks they don't know as the block's flags say | A reader refuses the whole bundle | Bytes from a stranger's stick are the danger | **Different** |
+| 6 | Readers handle blocks they don't know as the block's flags say | From a network, nearly as the flags say (row 11). From a stick, folder or paper, a reader refuses the whole bundle | Bytes from a stranger's stick are the danger | **Different** |
 | 7 | Block types 192 to 255 are for private use (§4.3.2) | 192 is postage, 193 is a delivery tag, both optional | A shared drop needs a way to survive junk and to let go of what was delivered | Added |
 | 8 | An OpenPGP message shows a packet for each recipient | Always nine, the spare ones for throwaway keys, and no key IDs | The number of recipients doesn't show | Narrower |
 | 9 | Many kinds of key | Curve25519 only | So that all nine packets look alike | Narrower |
 | 10 | Message size follows the content | Padded to one of 25 sizes | The size says less | Added, inside the message |
+| 11 | What nodes write on a bundle (hop count, age, blocks of their own) stays with it | A program that takes a bundle from a node undoes all of it first ([SPEC.md](SPEC.md#18-across-a-bundle-protocol-network)) | Whoever finds the stick it goes on to mustn't learn where it has been | Added, after the trip |
 
 ## Does it still work with the originals?
 
@@ -53,11 +54,11 @@ and no container of our own.
 | GnuPG opens our envelopes | Yes, given the recipient's key. It shows our inner map as it stands, padding too. | Yes, with GnuPG 2.4.4 and 2.4.8. The newer one sometimes needs to be told which key to use ([SPEC.md](SPEC.md#31-private-the-usual-kind)) |
 | We open what GnuPG writes | Yes, if it holds our inner map | Yes, the same |
 | A Bundle Protocol node reads our bundles | It should | **Only with `bp7`, the library we use.** Never with another one |
-| A Bundle Protocol node passes ours on, and our reader still takes it | **No, not from a node that counts hops.** RFC 9171 §4.4.3 says each hop should add 1, §5.4 has a node raise the age, and it may add a block naming itself. Our reader refuses all three (changes 5 and 6) | Yes, by making those changes to a bundle by hand |
+| A Bundle Protocol node passes ours on, and our reader still takes it | Yes, since 0.2, through the step in change 11. What comes out is the sender's file, to the byte | By making the changes RFC 9171 has nodes make, by hand and with `bp7`. **Not yet through another program** |
 | We read bundles other programs make | No, on purpose, unless they follow this specification | Yes |
 
-The fourth line is the biggest hole in 0.1. Sneakernet works for sticks, folders and paper, where nothing touches the bundle, and it can't yet cross someone else's Bundle Protocol network.
-That has to be mended before it can claim to be a good neighbour to the original.
+Crossing a network costs two things. The hop count and the age start over each time, because keeping them would tell whoever finds a stick how far a bundle has come, so a program that feeds a network has to
+remember what it has already sent there. And a network sees more than a person with a stick does: who handed the bundle over, and when.
 
 ## Offered back
 
@@ -65,13 +66,13 @@ That has to be mended before it can claim to be a good neighbour to the original
 |---|---|---|
 | `bp7` moved off an unmaintained CBOR library | [dtn7/bp7-rs #22](https://github.com/dtn7/bp7-rs/pull/22) | Waiting for release when last recorded |
 | Sealing and opening for OpenPGP, from this code | [storytold/craft-libs #9882](https://github.com/storytold/craft-libs/pull/9882) and [#10933](https://github.com/storytold/craft-libs/pull/10933) | Waiting for review when last recorded |
-| The format itself | Nowhere yet. The IETF's delay-tolerant networking group is the place to ask, starting with changes 6 and 7 | Not asked |
+| The format itself | Nowhere yet. The IETF's delay-tolerant networking group is the place to ask, starting with changes 6, 7 and 11 | Not asked |
 
 ## What is settled, what may change, what nobody has tried
 
 - **Settled, as far as a draft can be:** the bundle without the optional blocks, the folder, the private envelope, the contact card and the safety number.
   n3xu5's drop has taken bundles in this form since 2026-12-23.
-- **May change:** postage, the delivery tag, and public and circle envelopes. They were written on 2026-12-23, and n3xu5's own server doesn't accept them yet.
+- **May change:** crossing a network (new in 0.2), postage, the delivery tag, and public and circle envelopes. The last three were written on 2026-12-23, and n3xu5's own server doesn't accept them yet.
 - **Will change:** the keys aren't safe against a future quantum computer. An optional kind that is will need its own version.
 - **Nobody has tried:** building a reader from this text alone, radio, or any Bundle Protocol software but `bp7`.
 
@@ -88,6 +89,15 @@ On 2026-12-26, `check.py` was written from the specification and compared with n
 That found two places where the first draft of this text was wrong, and the hole above. It isn't an independent test, because the same author wrote the text and the checker and had seen the code.
 The public and circle rules, the folder and the QR part have no comparison yet.
 
+For 0.2, on the same day, `check.py` and n3xu5's code were compared on crossing a network:
+
+- 34 bundles as nodes might hand them over, made by hand from RFC 9171. Both gave the same answer to every one, and the sender's bytes back for the good ones.
+- 60,000 of those damaged at random. For 49, n3xu5's code took a bundle that `check.py` refused, because its library reads past some badly written hop counts and stray CBOR tags. They came out as clean
+  bundles, with nothing of the damage in them. In every other case both took it or both refused it.
+- 1,024 trips of up to 16 hops with random blocks added, by n3xu5's code alone. Each gave back the sender's bytes.
+
+Files made by 0.1 are read as before: the reader for sticks, folders and paper didn't change.
+
 ## Who uses it
 
 [`sn`](https://github.com/n3xu5-art/sneakernet), a command-line program, and n3xu5's online drop, which checks bundles with the same code and can't open them.
@@ -95,5 +105,7 @@ That is one implementation used twice, not two.
 
 ## History
 
+- **0.2, 2026-12-26:** a bundle can cross an ordinary Bundle Protocol network (change 11, SPEC.md section 1.8, `tests/crossed.json`). 0.1 refused every bundle a node had counted a hop on.
+  Nothing that was valid stops being valid, and no file on a stick changes.
 - **0.1, 2026-12-26:** first written as a fork record and a specification apart from the code, from the
   [Sneakernet repository's own text](https://github.com/n3xu5-art/sneakernet/blob/424e995/SPEC.md) at `424e995`.
