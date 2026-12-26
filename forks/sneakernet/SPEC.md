@@ -38,7 +38,7 @@ section 1.8 is how to read what comes out of one.
 | Destination | `dtn://sn/` and a mailbox, or `dtn://sn/~drop` | `BadDestination` |
 | Source, report-to | `dtn:none` | `HasSource`, `HasReportTo` |
 | Creation time | Midnight UTC in milliseconds since 2000-01-01, or 0 | `CreatedNotOnDay`; `NoAge` or `AgeWithDate` if the age block doesn't match |
-| Sequence number | 64 random bits | |
+| Sequence number | 32 random bits. A reader takes any number of up to 64 bits, which is what writers made until 0.2 | |
 | Lifetime | Milliseconds, at most 31,536,000,000 (365 days). 30 days unless someone chooses | `LifetimeTooLong` |
 
 A **mailbox** is 16 bytes in lowercase Base32 (RFC 4648) with no padding: 26 letters, the last one's two spare bits zero. `~drop` is for bundles that name no mailbox:
@@ -104,6 +104,10 @@ must remember the names it has put there, and never put one there twice.
 
 **A node sees more than a carrier:** who handed it the bundle, when, and how far it had come. The first one learns where it entered the network. Someone who mustn't be tied to a bundle should
 hand it over on a stick, or reach that node through Tor or the like. A program that puts bundles on a network should add no Previous Node block, which RFC 9171 leaves to choice.
+
+**Why 32 bits of sequence number.** RFC 9171 sets no limit, but NASA's ION keeps 32 and cuts a longer number short. What it passes on is then another bundle: it opens the same, but its file has another name
+and its postage is worth nothing. So a writer must not use more than 32 bits. The cost is that two bundles with the same date have the same number once in 4.3 billion pairs, and a node may then
+drop one as a copy. For one bundle among 100,000 with its date on one network, the chance is about 1 in 43,000.
 
 A checksum catches damage, not a forger. A hostile node can rewrite the mailbox or the day, as anyone holding a stick can. It can't change the message, which is signed (section 3).
 

@@ -46,6 +46,7 @@ and no container of our own.
 | 9 | Many kinds of key | Curve25519 only | So that all nine packets look alike | Narrower |
 | 10 | Message size follows the content | Padded to one of 25 sizes | The size says less | Added, inside the message |
 | 11 | What nodes write on a bundle (hop count, age, blocks of their own) stays with it | A program that takes a bundle from a node undoes all of it first ([SPEC.md](SPEC.md#18-across-a-bundle-protocol-network)) | Whoever finds the stick it goes on to mustn't learn where it has been | Added, after the trip |
+| 12 | A sequence number is a counter, with no limit on its size (§4.2.7) | 32 random bits. Up to 64 are still read | NASA's ION cuts a longer one short, which makes it another bundle | Narrower, for writers |
 
 ## Does it still work with the originals?
 
@@ -53,8 +54,8 @@ and no container of our own.
 |---|---|---|
 | GnuPG opens our envelopes | Yes, given the recipient's key. It shows our inner map as it stands, padding too. | Yes, with GnuPG 2.4.4 and 2.4.8. The newer one sometimes needs to be told which key to use ([SPEC.md](SPEC.md#31-private-the-usual-kind)) |
 | We open what GnuPG writes | Yes, if it holds our inner map | Yes, the same |
-| A Bundle Protocol node reads our bundles | Yes | With `bp7`, the library we use, and with [dtn7-go](https://github.com/dtn7/dtn7-go), which shares no code with it |
-| A Bundle Protocol node passes ours on, and our reader still takes it | Yes, since 0.2, through the step in change 11. What comes out is the sender's file, to the byte | In part. Through two dtn7-go nodes in a row: yes. They add a block naming themselves and reorder the others, but they count no hops and raise no age, so **those two are tested only with changes made by hand** and with `bp7` |
+| A Bundle Protocol node reads our bundles | Yes | With `bp7`, the library we use, and with [dtn7-go](https://github.com/dtn7/dtn7-go), [µD3TN](https://gitlab.com/d3tn/ud3tn) and NASA's [ION](https://github.com/nasa-jpl/ION-DTN), which share no code with it |
+| A Bundle Protocol node passes ours on, and our reader still takes it | Yes, since 0.2, through the step in change 11. What comes out is the sender's file, to the byte | Yes, through two nodes in a row of each: dtn7-go, µD3TN and ION. The last two count hops and raise the age. **One exception:** a bundle with a 64-bit sequence number, as 0.1 wrote them, comes out of ION as another bundle. It still opens |
 | We read bundles other programs make | No, on purpose, unless they follow this specification | Yes |
 
 Crossing a network costs two things. The hop count and the age start over each time, because keeping them would tell whoever finds a stick how far a bundle has come, so a program that feeds a network has to
@@ -74,9 +75,9 @@ remember what it has already sent there. And a network sees more than a person w
   n3xu5's drop has taken bundles in this form since 2026-12-23.
 - **May change:** crossing a network (new in 0.2), postage, the delivery tag, and public and circle envelopes. The last three were written on 2026-12-23, and n3xu5's own server doesn't accept them yet.
 - **Will change:** the keys aren't safe against a future quantum computer. An optional kind that is will need its own version.
-- **Nobody has tried:** building a reader from this text alone, radio, or a node that counts hops or ages other than one of our own making.
-- **We think this fails:** NASA's [ION](https://github.com/nasa-jpl/ION-DTN) keeps a bundle's sequence number in 32 bits, going by its source, and ours has 64. A bundle through ION may come out as a different one, with another
-  name and with its postage worth nothing, though the message inside would still open. Not tried yet.
+- **Nobody has tried:** building a reader from this text alone, radio.
+- **Doesn't work, and can't be mended here:** a bundle written by 0.1 that crosses [ION](https://github.com/nasa-jpl/ION-DTN) gets a new file name, because ION cuts its 64-bit sequence number to 32 bits. The message
+  still opens, and `sn` won't take it twice. Bundles written since 0.2 don't have this.
 
 ## How this text was tested
 
@@ -93,16 +94,24 @@ The public and circle rules, the folder and the QR part have no comparison yet.
 
 For 0.2, on the same day, `check.py` and n3xu5's code were compared on crossing a network:
 
-- 37 bundles as nodes might hand them over: 35 made by hand from RFC 9171, and 2 that dtn7-go really did. Both gave the same answer to every one, and the sender's bytes back for the good ones.
-- 60,000 of those damaged at random. For 40, n3xu5's code took a bundle that `check.py` refused, because its library reads past some badly written hop counts and stray CBOR tags. They came out as clean
+- 42 bundles as nodes might hand them over: 35 made by hand from RFC 9171, and 7 that dtn7-go, µD3TN and ION really did. Both gave the same answer to every one, and the sender's bytes back for the good ones.
+- 60,000 of those damaged at random. For 41, n3xu5's code took a bundle that `check.py` refused, because its library reads past some badly written hop counts and stray CBOR tags. They came out as clean
   bundles, with nothing of the damage in them. In every other case both took it or both refused it.
 - 1,024 trips of up to 16 hops with random blocks added, by n3xu5's code alone. Each gave back the sender's bytes.
 
-And a real trip. 10 bundles went into one dtn7-go node, on to a second, and out again, over TCP on one computer with no network. It was done with dtn7-go's release v0.10.2 and with its main branch at `49d9221`.
-Three were written by the code n3xu5's drop has run since 2026-12-23, two by `sn`, one held the largest message there can be (15 MiB), and four had postage and a tag. All 20 came out of the second node, a stick's reader refused every one as
-it was, and undoing the network's changes gave back the sender's bytes each time. `sn` then opened the two that were for it.
+And real trips. 11 bundles went into one node, on to a second of the same kind, and out again, on one computer with no network:
 
-On the first try the main branch refused a bundle with postage and a tag, because it reads block type 192 as one of its own. Ours had that number in 0.1.
+| Nodes | What they did to a bundle | Came back as the sender's bytes |
+|---|---|---|
+| dtn7-go v0.10.2, and its main branch at `49d9221` | Added a block naming themselves, and reordered the others | 11 of 11 |
+| µD3TN v0.15.3 | Counted 2 hops and raised the age | 11 of 11 |
+| ION 4.2.0 | Counted 2 hops, raised the age, added an age to bundles with a date, added a block naming themselves, and cut long sequence numbers | 8 of 11. The other 3 have 64-bit sequence numbers |
+
+The 3 were written by the code n3xu5's drop has run since 2026-12-23. Of the other 8, two were by `sn`, one held the largest message there can be (15 MiB) and three had postage and a tag. A stick's reader refused
+every bundle as it came out. `sn` opened the two that were for it, and two older ones that ION had cut. ION's bundles were carried from the first node to the second by a script.
+
+Two things came out of these trips. dtn7-go's main branch reads block type 192 as one of its own and refused a bundle with postage and a tag, which had that number in 0.1. And 10 of 10 bundles came out of ION as other
+bundles, because all of them had 64-bit sequence numbers then.
 
 Files made by 0.1 are read as before: the reader for sticks, folders and paper didn't change.
 
@@ -115,5 +124,6 @@ That is one implementation used twice, not two.
 
 - **0.2, 2026-12-26:** a bundle can cross an ordinary Bundle Protocol network (change 11, SPEC.md section 1.8, `tests/crossed.json`). 0.1 refused every bundle a node had counted a hop on.
   No file on a stick changes. Postage and the delivery tag, which no program had written yet, move from block types 192 and 193 to 231 and 232, because dtn7-go and ION use the old numbers.
+  Writers now use 32-bit sequence numbers (change 12), and readers still take 64 bits.
 - **0.1, 2026-12-26:** first written as a fork record and a specification apart from the code, from the
   [Sneakernet repository's own text](https://github.com/n3xu5-art/sneakernet/blob/424e995/SPEC.md) at `424e995`.
