@@ -75,7 +75,7 @@ remember what it has already sent there. And a network sees more than a person w
   n3xu5's drop has taken bundles in this form since 2026-12-23.
 - **May change:** crossing a network (new in 0.2), postage, the delivery tag, and public and circle envelopes. The last three were written on 2026-12-23, and n3xu5's own server doesn't accept them yet.
 - **Will change:** the keys aren't safe against a future quantum computer. An optional kind that is will need its own version.
-- **Nobody has tried:** building a reader from this text alone, radio.
+- **Nobody has tried:** building a reader from this text alone, and radio.
 - **Doesn't work, and can't be mended here:** a bundle written by 0.1 that crosses [ION](https://github.com/nasa-jpl/ION-DTN) gets a new file name, because ION cuts its 64-bit sequence number to 32 bits. The message
   still opens, and `sn` won't take it twice. Bundles written since 0.2 don't have this.
 
@@ -107,11 +107,11 @@ And real trips. 11 bundles went into one node, on to a second of the same kind, 
 | µD3TN v0.15.3 | Counted 2 hops and raised the age | 11 of 11 |
 | ION 4.2.0 | Counted 2 hops, raised the age, added an age to bundles with a date, added a block naming themselves, and cut long sequence numbers | 8 of 11. The other 3 have 64-bit sequence numbers |
 
-The 3 were written by the code n3xu5's drop has run since 2026-12-23. Of the other 8, two were by `sn`, one held the largest message there can be (15 MiB) and three had postage and a tag. A stick's reader refused
+The 3 were written by the code n3xu5's drop has run since 2026-12-23. Of the other 8, two were by `sn`, one held the largest message there can be (15 MiB) and four had postage and a tag. A stick's reader refused
 every bundle as it came out. `sn` opened the two that were for it, and two older ones that ION had cut. ION's bundles were carried from the first node to the second by a script.
 
-Two things came out of these trips. dtn7-go's main branch reads block type 192 as one of its own and refused a bundle with postage and a tag, which had that number in 0.1. And 10 of 10 bundles came out of ION as other
-bundles, because all of them had 64-bit sequence numbers then.
+Two changes came out of these trips. Postage and the tag moved to other block types, because dtn7-go and ION use the ones they had in 0.1. And sequence numbers became shorter: on the first try all 10 bundles had 64-bit ones, and
+every one came out of ION as another bundle.
 
 Files made by 0.1 are read as before: the reader for sticks, folders and paper didn't change.
 
