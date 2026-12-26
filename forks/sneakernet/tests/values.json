@@ -1,0 +1,20 @@
+{
+ "mailbox_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+ "mailbox_key_text": "snkey:aaaqeayeaudaocajbifqydiob4ibceqtcqkrmfyydenbwha5dypq",
+ "mailbox": "lwyxzwwkg2h7axudj7oqpwc3v4",
+ "released": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+ "tag": "52dd8d2c6cd5489c2821aee7c04ff199",
+ "people": [
+  [
+   "299c04afbfdd4a333b846a2b3497cc91b0ab951f",
+   "dtn://sn/aaaqeayeaudaocajbifqydiob4"
+  ],
+  [
+   "6e08e26be34cad0552d59632c5f2dbeafbc38417",
+   "dtn://sn/lwyxzwwkg2h7axudj7oqpwc3v4"
+  ]
+ ],
+ "safety_number": "11788 38491 47029 55468 28247 35930",
+ "reader": "299c04afbfdd4a333b846a2b3497cc91b0ab951f",
+ "envelope_body": "Hello from a stick."
+}
