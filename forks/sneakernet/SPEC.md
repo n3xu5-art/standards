@@ -103,6 +103,7 @@ The payload is one binary OpenPGP message of at most 15 MiB.
 
 Nothing is compressed when written. A reader accepts compressed messages, and any number of session packets up to 32, since that is what GnuPG makes. GnuPG opens these envelopes, but
 its exit status reports a failure for the eight packets it has no key for. Look for `DECRYPTION_OKAY` in its status output.
+Tell GnuPG which key to use, with `--try-secret-key`. Version 2.4.8 sometimes misses the right packet among hidden ones without it, even in messages it wrote itself; 2.4.4 doesn't.
 
 ### 3.2 The inner map
 

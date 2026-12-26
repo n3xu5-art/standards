@@ -319,15 +319,16 @@ def outcome(judge, *args):
         return str(reason)
 
 
-def open_with_gpg(tests):
+def open_with_gpg(tests, reader):
     """Opens tests/envelope.pgp with GnuPG and the test reader's key, and returns the inner map's bytes and the signer."""
     with tempfile.TemporaryDirectory() as home:
         gpg = ["gpg", "--homedir", home, "--batch", "--quiet", "--pinentry-mode", "loopback", "--passphrase", "sneakernet test key"]
         for key in ("reader-secret.asc", "signer-public.asc"):
             subprocess.run(gpg + ["--import", tests / key], check=True, capture_output=True)
-        done = subprocess.run(gpg + ["--status-fd", "2", "--decrypt", tests / "envelope.pgp"], capture_output=True)
+        done = subprocess.run(gpg + ["--status-fd", "2", "--try-secret-key", reader, "--decrypt", tests / "envelope.pgp"], capture_output=True)
         subprocess.run(["gpgconf", "--homedir", home, "--kill", "all"], capture_output=True)
     signer = re.search(rb"VALIDSIG ([0-9A-F]{40})", done.stderr)
+    # Naming the reader's key gets round GnuPG 2.4.8, which sometimes misses its own packet among hidden ones (SPEC.md 3.1).
     # GnuPG reports failure for the eight hidden packets it has no key for, so its exit status says nothing here.
     need(b"DECRYPTION_OKAY" in done.stderr and signer, "GnuPG couldn't open it: " + done.stderr.decode(errors="replace"))
     return done.stdout, signer[1].decode().lower()
@@ -363,7 +364,7 @@ def run(tests):
     envelope = (tests / "envelope.pgp").read_bytes()
     expect("envelope, its shape", outcome(sealed_shape, envelope), "ok")
     if shutil.which("gpg"):
-        data, signer = open_with_gpg(tests)
+        data, signer = open_with_gpg(tests, v["reader"])
         expect("envelope, opened by GnuPG", outcome(inner, data, v["reader"], signer), "ok")
         expect("envelope, its body", inner(data, v["reader"], signer)["body"].decode(), v["envelope_body"])
     else:

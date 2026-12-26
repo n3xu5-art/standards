@@ -50,7 +50,7 @@ and no container of our own.
 
 | Direction | Answer | Tested? |
 |---|---|---|
-| GnuPG opens our envelopes | Yes, given the recipient's key. It shows our inner map as it stands, padding too. | Yes, in the Sneakernet code's own tests |
+| GnuPG opens our envelopes | Yes, given the recipient's key. It shows our inner map as it stands, padding too. | Yes, with GnuPG 2.4.4 and 2.4.8. The newer one sometimes needs to be told which key to use ([SPEC.md](SPEC.md#31-private-the-usual-kind)) |
 | We open what GnuPG writes | Yes, if it holds our inner map | Yes, the same |
 | A Bundle Protocol node reads our bundles | It should | **Only with `bp7`, the library we use.** Never with another one |
 | A Bundle Protocol node passes ours on, and our reader still takes it | **No, not from a node that counts hops.** RFC 9171 §4.4.3 says each hop should add 1, §5.4 has a node raise the age, and it may add a block naming itself. Our reader refuses all three (changes 5 and 6) | Yes, by making those changes to a bundle by hand |
