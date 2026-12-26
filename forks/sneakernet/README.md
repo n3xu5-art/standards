@@ -102,7 +102,7 @@ And a real trip. 10 bundles went into one dtn7-go node, on to a second, and out 
 Three were written by the code n3xu5's drop has run since 2026-12-23, two by `sn`, one held the largest message there can be (15 MiB), and four had postage and a tag. All 20 came out of the second node, a stick's reader refused every one as
 it was, and undoing the network's changes gave back the sender's bytes each time. `sn` then opened the two that were for it.
 
-On the first try the main branch refused the first bundle with postage and a tag, and closed the connection, because it reads block type 192 as one of its own. Ours had that number in 0.1.
+On the first try the main branch refused a bundle with postage and a tag, because it reads block type 192 as one of its own. Ours had that number in 0.1.
 
 Files made by 0.1 are read as before: the reader for sticks, folders and paper didn't change.
 
